@@ -28,4 +28,5 @@
     <string name="prayer_reminder_channel_name">تنبيهات الصلاة والمناسبات بنغمة نقطة مورس</string>
     <string name="prayer_reminder_channel_description">تنبيهات أوقات الصلاة والجمعة والمناسبات والفصول بنغمة مورس القصيرة</string>
     <string name="prayer_reminder_notification_text">حان الموعد المحدد.</string>
+    <string name="dismiss_prayer_reminder">إخفاء</string>
 </resources>

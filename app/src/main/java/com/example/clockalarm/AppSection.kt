@@ -8,11 +8,15 @@ internal enum class AppSection(
     CLOCK("clock", "الساعة", "◷"),
     PRAYER_TIMES("prayers", "المواقيت", "☾"),
     WORLD_CLOCK("world_clock", "العالمية", "◎"),
-    ALARMS_SETTINGS("alarms_settings", "المنبّهات", "⚙");
+    ALARMS("alarms", "المنبّهات", "◉"),
+    SETTINGS("settings", "الإعدادات", "⚙");
 
     companion object {
         fun fromRoute(route: String?): AppSection =
-            values().firstOrNull { it.route == route } ?: CLOCK
+            when (route) {
+                "alarms_settings" -> ALARMS
+                else -> values().firstOrNull { it.route == route } ?: CLOCK
+            }
     }
 }
 

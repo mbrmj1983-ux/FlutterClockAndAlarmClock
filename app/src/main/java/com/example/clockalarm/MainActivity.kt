@@ -130,6 +130,12 @@ private fun ClockScreen() {
     }
     var alarmAudioSettingsError by remember { mutableStateOf<String?>(null) }
     var enableDndBypassAfterSettings by remember { mutableStateOf(false) }
+    var fullScreenAlarmsEnabled by remember {
+        mutableStateOf(AlarmFullScreenSettings.isEnabled(context))
+    }
+    var fullScreenPermission by remember { mutableStateOf(AlarmFullScreenSettings.hasPermission(context)) }
+    var fullScreenSettingsError by remember { mutableStateOf<String?>(null) }
+    var enableFullScreenAfterPermission by remember { mutableStateOf(false) }
     val overlaySettingsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
@@ -161,6 +167,19 @@ private fun ClockScreen() {
         }
         enableDndBypassAfterSettings = false
     }
+    val fullScreenSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        fullScreenPermission = AlarmFullScreenSettings.hasPermission(context)
+        if (enableFullScreenAfterPermission && fullScreenPermission) {
+            AlarmFullScreenSettings.setEnabled(context, true)
+            fullScreenAlarmsEnabled = true
+            fullScreenSettingsError = null
+        } else if (enableFullScreenAfterPermission) {
+            fullScreenSettingsError = "لم يُمنح إذن عرض التنبيه بملء الشاشة."
+        }
+        enableFullScreenAfterPermission = false
+    }
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -174,6 +193,7 @@ private fun ClockScreen() {
                     AlarmAudioSettings.setBypassDndEnabled(context, false)
                 }
                 overlayPermission = OverlayPermissionState(Settings.canDrawOverlays(context))
+                fullScreenPermission = AlarmFullScreenSettings.hasPermission(context)
                 floatingClockRunning = FloatingClockState.isRunning(context)
                 if (!overlayPermission.granted && floatingClockRunning) {
                     stopFloatingClock(context)
@@ -209,6 +229,35 @@ private fun ClockScreen() {
         } catch (_: SecurityException) {
             enableDndBypassAfterSettings = false
             alarmAudioSettingsError = "منع Android فتح إعدادات الوصول إلى وضع عدم الإزعاج."
+        }
+    }
+
+    fun changeFullScreenAlarms(enabled: Boolean) {
+        fullScreenSettingsError = null
+        if (!enabled) {
+            AlarmFullScreenSettings.setEnabled(context, false)
+            fullScreenAlarmsEnabled = false
+            return
+        }
+        if (AlarmFullScreenSettings.hasPermission(context)) {
+            AlarmFullScreenSettings.setEnabled(context, true)
+            fullScreenAlarmsEnabled = true
+            fullScreenPermission = true
+            return
+        }
+        enableFullScreenAfterPermission = true
+        try {
+            fullScreenSettingsLauncher.launch(
+                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                },
+            )
+        } catch (_: ActivityNotFoundException) {
+            enableFullScreenAfterPermission = false
+            fullScreenSettingsError = "تعذر فتح إعدادات التنبيه بملء الشاشة."
+        } catch (_: SecurityException) {
+            enableFullScreenAfterPermission = false
+            fullScreenSettingsError = "منع Android فتح إعدادات التنبيه بملء الشاشة."
         }
     }
 
@@ -260,11 +309,12 @@ private fun ClockScreen() {
     }
 
     LaunchedEffect(selectedRoute) {
-        if (AppSection.fromRoute(selectedRoute) == AppSection.ALARMS_SETTINGS) {
+        if (AppSection.fromRoute(selectedRoute) == AppSection.SETTINGS) {
             while (true) {
                 floatingClockRunning = FloatingClockState.isRunning(context)
                 floatingClockError = FloatingClockState.lastError(context)
                 overlayPermission = OverlayPermissionState(Settings.canDrawOverlays(context))
+                fullScreenPermission = AlarmFullScreenSettings.hasPermission(context)
                 delay(500)
             }
         }
@@ -300,20 +350,8 @@ private fun ClockScreen() {
                     AppSection.CLOCK -> ClockHomeScreen(currentTime)
                     AppSection.PRAYER_TIMES -> PrayerDashboard(now = currentInstant)
                     AppSection.WORLD_CLOCK -> WorldClockDashboard(now = currentInstant)
-                    AppSection.ALARMS_SETTINGS -> AlarmsSettingsScreen(
+                    AppSection.ALARMS -> AlarmsScreen(
                         alarms = alarms,
-                        bypassDndEnabled = bypassDndEnabled,
-                        notificationPolicyAccess = notificationPolicyAccess,
-                        alarmAudioSettingsError = alarmAudioSettingsError,
-                        onDndBypassChange = ::changeDndBypass,
-                        overlayPermission = overlayPermission,
-                        overlaySettingsError = overlaySettingsError,
-                        floatingClockRunning = floatingClockRunning,
-                        floatingClockError = floatingClockError,
-                        onManageOverlayPermission = {
-                            openOverlayPermissionSettings(enableAfterGrant = false)
-                        },
-                        onFloatingClockChange = ::changeFloatingClock,
                         onAddAlarm = {
                             editingAlarmId = null
                             showAlarmEditor = true
@@ -338,6 +376,24 @@ private fun ClockScreen() {
                             alarms.remove(alarm)
                             AlarmStore.save(context, alarms)
                         },
+                    )
+                    AppSection.SETTINGS -> SettingsScreen(
+                        bypassDndEnabled = bypassDndEnabled,
+                        notificationPolicyAccess = notificationPolicyAccess,
+                        alarmAudioSettingsError = alarmAudioSettingsError,
+                        onDndBypassChange = ::changeDndBypass,
+                        overlayPermission = overlayPermission,
+                        overlaySettingsError = overlaySettingsError,
+                        floatingClockRunning = floatingClockRunning,
+                        floatingClockError = floatingClockError,
+                        fullScreenAlarmsEnabled = fullScreenAlarmsEnabled && fullScreenPermission,
+                        fullScreenPermission = fullScreenPermission,
+                        fullScreenSettingsError = fullScreenSettingsError,
+                        onFullScreenAlarmsChange = ::changeFullScreenAlarms,
+                        onManageOverlayPermission = {
+                            openOverlayPermissionSettings(enableAfterGrant = false)
+                        },
+                        onFloatingClockChange = ::changeFloatingClock,
                     )
                 }
             }
@@ -457,18 +513,8 @@ private fun ClockHomeScreen(currentTime: LocalDateTime) {
 }
 
 @Composable
-private fun AlarmsSettingsScreen(
+private fun AlarmsScreen(
     alarms: List<Alarm>,
-    bypassDndEnabled: Boolean,
-    notificationPolicyAccess: Boolean,
-    alarmAudioSettingsError: String?,
-    onDndBypassChange: (Boolean) -> Unit,
-    overlayPermission: OverlayPermissionState,
-    overlaySettingsError: String?,
-    floatingClockRunning: Boolean,
-    floatingClockError: String?,
-    onManageOverlayPermission: () -> Unit,
-    onFloatingClockChange: (Boolean) -> Unit,
     onAddAlarm: () -> Unit,
     onEditAlarm: (Alarm) -> Unit,
     onAlarmEnabledChange: (Alarm, Boolean) -> Unit,
@@ -480,23 +526,9 @@ private fun AlarmsSettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("المنبّهات والإعدادات", style = MaterialTheme.typography.titleLarge)
+            Text("المنبّهات", style = MaterialTheme.typography.titleLarge)
             Button(onClick = onAddAlarm) { Text("إضافة منبّه") }
         }
-        AlarmAudioPolicyCard(
-            bypassDndEnabled = bypassDndEnabled,
-            notificationPolicyAccess = notificationPolicyAccess,
-            error = alarmAudioSettingsError,
-            onEnabledChange = onDndBypassChange,
-        )
-        OverlayPermissionCard(
-            state = overlayPermission,
-            overlayWindowRunning = floatingClockRunning,
-            settingsError = overlaySettingsError,
-            serviceError = floatingClockError,
-            onManagePermission = onManageOverlayPermission,
-            onWindowChange = onFloatingClockChange,
-        )
         if (alarms.isEmpty()) {
             Text(
                 text = "لا توجد منبّهات بعد",
@@ -511,6 +543,93 @@ private fun AlarmsSettingsScreen(
                     onEnabledChange = { enabled -> onAlarmEnabledChange(alarm, enabled) },
                     onDelete = { onDeleteAlarm(alarm) },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    bypassDndEnabled: Boolean,
+    notificationPolicyAccess: Boolean,
+    alarmAudioSettingsError: String?,
+    onDndBypassChange: (Boolean) -> Unit,
+    overlayPermission: OverlayPermissionState,
+    overlaySettingsError: String?,
+    floatingClockRunning: Boolean,
+    floatingClockError: String?,
+    fullScreenAlarmsEnabled: Boolean,
+    fullScreenPermission: Boolean,
+    fullScreenSettingsError: String?,
+    onFullScreenAlarmsChange: (Boolean) -> Unit,
+    onManageOverlayPermission: () -> Unit,
+    onFloatingClockChange: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("الإعدادات", style = MaterialTheme.typography.titleLarge)
+        AlarmAudioPolicyCard(
+            bypassDndEnabled = bypassDndEnabled,
+            notificationPolicyAccess = notificationPolicyAccess,
+            error = alarmAudioSettingsError,
+            onEnabledChange = onDndBypassChange,
+        )
+        FullScreenAlarmCard(
+            enabled = fullScreenAlarmsEnabled,
+            permissionGranted = fullScreenPermission,
+            error = fullScreenSettingsError,
+            onEnabledChange = onFullScreenAlarmsChange,
+        )
+        OverlayPermissionCard(
+            state = overlayPermission,
+            overlayWindowRunning = floatingClockRunning,
+            settingsError = overlaySettingsError,
+            serviceError = floatingClockError,
+            onManagePermission = onManageOverlayPermission,
+            onWindowChange = onFloatingClockChange,
+        )
+        WorldClockSettingsDashboard()
+        PrayerSettingsDashboard()
+    }
+}
+
+@Composable
+private fun FullScreenAlarmCard(
+    enabled: Boolean,
+    permissionGranted: Boolean,
+    error: String?,
+    onEnabledChange: (Boolean) -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("ملء الشاشة أثناء التنبيه", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (permissionGranted) "إذن Android متاح"
+                        else "يتطلب إذن ملء الشاشة من Android",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = enabled, onCheckedChange = onEnabledChange)
+            }
+            Text(
+                "عند التفعيل، تفتح شاشة الرنين فوق التطبيقات وعلى شاشة القفل متى سمح Android بذلك.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -856,9 +975,6 @@ private fun AlarmEditorDialog(
     val availableApps = remember(showAppPicker) {
         if (showAppPicker) launchableAlarmApps(context) else emptyList()
     }
-    val fullScreenPermissionMissing =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            !context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
     val exactAlarmPermissionMissing =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
@@ -1118,25 +1234,6 @@ private fun AlarmEditorDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                }
-                if (fullScreenPermissionMissing) {
-                    Text(
-                        "قد يمنع Android فتح شاشة التنبيه فوق التطبيقات حتى تسمح بملء الشاشة من إعدادات النظام.",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(
-                        onClick = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                    data = Uri.parse("package:${context.packageName}")
-                                },
-                            )
-                        },
-                    ) {
-                        Text("إعدادات التنبيه بملء الشاشة")
-                    }
                 }
                 if (exactAlarmPermissionMissing) {
                     Text(

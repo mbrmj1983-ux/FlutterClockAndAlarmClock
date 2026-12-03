@@ -31,12 +31,8 @@ import java.time.ZoneId
 @Composable
 internal fun WorldClockDashboard(now: Instant) {
     val context = LocalContext.current
-    var cities by remember { mutableStateOf(WorldClockStore.load(context)) }
-    var showCityPicker by remember { mutableStateOf(false) }
+    val cities = remember { WorldClockStore.load(context) }
     val deviceZoneId = ZoneId.systemDefault().id
-    val availableCities = WorldClockZones.cities.filterNot { city ->
-        cities.any { it.zoneId == city.zoneId }
-    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -59,15 +55,11 @@ internal fun WorldClockDashboard(now: Instant) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                OutlinedButton(
-                    onClick = { showCityPicker = true },
-                    enabled = availableCities.isNotEmpty(),
-                ) { Text("إضافة مدينة") }
             }
 
             if (cities.isEmpty()) {
                 Text(
-                    "أضف مدينة أو منطقة زمنية لعرض وقتها.",
+                    "أضف مدينة أو منطقة زمنية من تبويب الإعدادات لعرض وقتها.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -111,15 +103,71 @@ internal fun WorldClockDashboard(now: Instant) {
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Light,
                                 )
-                                TextButton(
-                                    onClick = {
-                                        val updated = cities.filterNot { it.zoneId == city.zoneId }
-                                        cities = updated
-                                        WorldClockStore.save(context, updated)
-                                    },
-                                ) { Text("إزالة") }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorldClockSettingsDashboard() {
+    val context = LocalContext.current
+    var cities by remember { mutableStateOf(WorldClockStore.load(context)) }
+    var showCityPicker by remember { mutableStateOf(false) }
+    val availableCities = WorldClockZones.cities.filterNot { city ->
+        cities.any { it.zoneId == city.zoneId }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("مناطق الساعة العالمية", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(
+                    onClick = { showCityPicker = true },
+                    enabled = availableCities.isNotEmpty(),
+                ) { Text("إضافة مدينة") }
+            }
+            if (cities.isEmpty()) {
+                Text(
+                    "لم تُضف أي مدينة بعد.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                cities.forEach { city ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(city.name, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                city.zoneId,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                val updated = cities.filterNot { it.zoneId == city.zoneId }
+                                cities = updated
+                                WorldClockStore.save(context, updated)
+                            },
+                        ) { Text("إزالة") }
                     }
                 }
             }

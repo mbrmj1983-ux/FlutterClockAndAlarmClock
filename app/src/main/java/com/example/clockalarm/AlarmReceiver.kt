@@ -189,10 +189,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 snoozeAction,
             )
 
-        if (
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-            manager.canUseFullScreenIntent()
-        ) {
+        if (AlarmFullScreenSettings.shouldShowFullScreen(context)) {
             notification.setFullScreenIntent(openAlarm, true)
         }
         NotificationManagerCompat.from(context).notify(alarm.id.hashCode(), notification.build())

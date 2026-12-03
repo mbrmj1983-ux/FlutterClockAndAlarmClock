@@ -52,6 +52,103 @@ import java.util.Locale
 @Composable
 internal fun PrayerDashboard(now: Instant) {
     val context = LocalContext.current
+    val settings = remember { PrayerSettingsStore.load(context) }
+    val zone = ZoneId.of(settings.location.zoneId)
+    val localDate = now.atZone(zone).toLocalDate()
+    val schedule = remember(localDate, settings) {
+        try {
+            PrayerTimeCalculator.calculate(
+                localDate,
+                settings.location,
+                settings.method,
+                settings.asrFactor,
+                settings.adjustments,
+            ) to PrayerTimeCalculator.calculate(
+                localDate.plusDays(1),
+                settings.location,
+                settings.method,
+                settings.asrFactor,
+                settings.adjustments,
+            )
+        } catch (exception: IllegalArgumentException) {
+            null
+        }
+    }
+    val entries = remember(now.epochSecond / 60, settings, localDate) {
+        buildList {
+            add(IslamicEvents.nextFriday(now, settings.location))
+            add(IslamicEvents.nextHijriDate(now, settings.location, 9, 1, "بداية رمضان"))
+            add(IslamicEvents.nextHijriDate(now, settings.location, 12, 9, "يوم عرفة"))
+            add(IslamicEvents.nextHijriDate(now, settings.location, 10, 1, "عيد الفطر"))
+            add(IslamicEvents.nextHijriDate(now, settings.location, 12, 10, "عيد الأضحى"))
+            addAll(SeasonCalculator.nextStarts(now, settings.location.latitude < 0))
+            schedule?.let { (today, tomorrow) ->
+                addAll(nextNightEvents(now, today, tomorrow))
+            }
+        }.sortedBy(CountdownEntry::at)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("المواقيت والمناسبات", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "${settings.location.name} · ${settings.location.zoneId}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val observances = IslamicEvents.observances(localDate)
+            Text(
+                text = "الفصل الحالي: ${SeasonCalculator.current(now, settings.location.latitude < 0).arabic}" +
+                    if (observances.isEmpty()) "" else " · اليوم: ${observances.joinToString("، ")}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (schedule == null) {
+                Text(
+                    "تعذر حساب الشروق/الغروب لهذا الموقع والتاريخ (قد يكون الموقع ضمن نطاق قطبي). " +
+                        "اختر مدينة أو موقعًا آخر.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                val (today, tomorrow) = schedule
+                val nextPrayer = today.times.entries
+                    .filter { it.value.isAfter(now) }
+                    .minByOrNull { it.value }
+                    ?.let { CountdownEntry("الصلاة القادمة: ${it.key.arabic}", it.value) }
+                    ?: CountdownEntry(
+                        "الصلاة القادمة: ${PrayerName.FAJR.arabic}",
+                        tomorrow.times.getValue(PrayerName.FAJR),
+                    )
+                CountdownRow(nextPrayer, now, zone, emphasized = true)
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    PrayerName.values().forEach { prayer ->
+                        val at = today.times.getValue(prayer).takeIf { it.isAfter(now) }
+                            ?: tomorrow.times.getValue(prayer)
+                        CountdownRow(CountdownEntry(prayer.arabic, at), now, zone)
+                    }
+                    Text("العدّادات القادمة", style = MaterialTheme.typography.titleSmall)
+                    entries.forEach { CountdownRow(it, now, zone) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PrayerSettingsDashboard() {
+    val context = LocalContext.current
     var settings by remember { mutableStateOf(PrayerSettingsStore.load(context)) }
     var reminderSettings by remember { mutableStateOf(PrayerReminderSettingsStore.load(context)) }
     var notificationsAllowed by remember {
@@ -114,142 +211,48 @@ internal fun PrayerDashboard(now: Instant) {
         }
     }
 
-    val zone = ZoneId.of(settings.location.zoneId)
-    val localDate = now.atZone(zone).toLocalDate()
-    val schedule = remember(localDate, settings) {
-        try {
-            PrayerTimeCalculator.calculate(
-                localDate,
-                settings.location,
-                settings.method,
-                settings.asrFactor,
-                settings.adjustments,
-            ) to PrayerTimeCalculator.calculate(
-                localDate.plusDays(1),
-                settings.location,
-                settings.method,
-                settings.asrFactor,
-                settings.adjustments,
-            )
-        } catch (exception: IllegalArgumentException) {
-            null
-        }
-    }
-    val entries = remember(now.epochSecond / 60, settings, localDate) {
-        buildList {
-            add(IslamicEvents.nextFriday(now, settings.location))
-            add(IslamicEvents.nextHijriDate(now, settings.location, 9, 1, "بداية رمضان"))
-            add(IslamicEvents.nextHijriDate(now, settings.location, 12, 9, "يوم عرفة"))
-            add(IslamicEvents.nextHijriDate(now, settings.location, 10, 1, "عيد الفطر"))
-            add(IslamicEvents.nextHijriDate(now, settings.location, 12, 10, "عيد الأضحى"))
-            addAll(SeasonCalculator.nextStarts(now, settings.location.latitude < 0))
-            schedule?.let { (today, tomorrow) ->
-                listOf(
-                    CountdownEntry("منتصف الليل الشرعي", today.midnight),
-                    CountdownEntry("الثلث الأخير من الليل", today.lastThird),
-                    CountdownEntry("منتصف الليل الشرعي", tomorrow.midnight),
-                    CountdownEntry("الثلث الأخير من الليل", tomorrow.lastThird),
-                ).filterTo(this) { it.at.isAfter(now) }
-            }
-        }.sortedBy(CountdownEntry::at)
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("المواقيت والمناسبات", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "${settings.location.name} · ${settings.location.zoneId}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = { showSettings = true }) { Text("الإعدادات") }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = {
-                        locationPermission.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION,
-                            ),
-                        )
-                    },
-                ) { Text("استخدام GPS") }
-                OutlinedButton(onClick = { showCities = true }) { Text("اختيار مدينة") }
-            }
-            locationMessage?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            val observances = IslamicEvents.observances(localDate)
-            Text(
-                text = "الفصل الحالي: ${SeasonCalculator.current(now, settings.location.latitude < 0).arabic}" +
-                    if (observances.isEmpty()) "" else " · اليوم: ${observances.joinToString("، ")}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (schedule == null) {
+                Text("إعدادات مواقيت الصلاة", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "تعذر حساب الشروق/الغروب لهذا الموقع والتاريخ (قد يكون الموقع ضمن نطاق قطبي). " +
-                        "اختر مدينة أو موقعًا آخر.",
-                    color = MaterialTheme.colorScheme.error,
+                    "${settings.location.name} · ${settings.location.zoneId}",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                val (today, tomorrow) = schedule
-                val nextPrayer = today.times.entries
-                    .filter { it.value.isAfter(now) }
-                    .minByOrNull { it.value }
-                    ?.let { CountdownEntry("الصلاة القادمة: ${it.key.arabic}", it.value) }
-                    ?: CountdownEntry(
-                        "الصلاة القادمة: ${PrayerName.FAJR.arabic}",
-                        tomorrow.times.getValue(PrayerName.FAJR),
-                    )
-                CountdownRow(nextPrayer, now, emphasized = true)
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    PrayerName.values().forEach { prayer ->
-                        val at = today.times.getValue(prayer)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(prayer.arabic, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                DateTimeFormatter.ofPattern("HH:mm")
-                                    .withLocale(Locale.forLanguageTag("ar"))
-                                    .format(at.atZone(zone)),
-                                style = MaterialTheme.typography.bodyMedium,
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            locationPermission.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                ),
                             )
-                        }
-                    }
-                    Text("العدّادات القادمة", style = MaterialTheme.typography.titleSmall)
-                    entries.forEach { CountdownRow(it, now) }
+                        },
+                    ) { Text("استخدام GPS") }
+                    OutlinedButton(onClick = { showCities = true }) { Text("اختيار مدينة") }
+                }
+                TextButton(onClick = { showSettings = true }) {
+                    Text("طريقة الحساب والعصر وتصحيح الدقائق")
+                }
+                locationMessage?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
+        PrayerReminderSettingsCard(
+            settings = reminderSettings,
+            notificationsAllowed = notificationsAllowed,
+            onReminderChange = ::changeReminder,
+        )
     }
-    PrayerReminderSettingsCard(
-        settings = reminderSettings,
-        notificationsAllowed = notificationsAllowed,
-        onReminderChange = ::changeReminder,
-    )
 
     if (showSettings) {
         PrayerSettingsDialog(
@@ -353,6 +356,7 @@ private fun PrayerReminderSettingsCard(
 private fun CountdownRow(
     entry: CountdownEntry,
     now: Instant,
+    zone: ZoneId,
     emphasized: Boolean = false,
 ) {
     val seconds = remainingCountdownSeconds(now, entry.at)
@@ -365,6 +369,11 @@ private fun CountdownRow(
     } else {
         "%02d:%02d:%02d".format(hours, minutes, remainingSeconds)
     }
+    val localTime = remember(entry.at, zone) {
+        DateTimeFormatter.ofPattern("HH:mm")
+            .withLocale(Locale.forLanguageTag("ar"))
+            .format(entry.at.atZone(zone))
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -374,15 +383,22 @@ private fun CountdownRow(
     ) {
         Text(
             entry.title,
+            modifier = Modifier.weight(1f),
             style = if (emphasized) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodySmall,
             fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal,
         )
-        Text(
-            countdown,
-            style = if (emphasized) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                localTime,
+                style = if (emphasized) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                countdown,
+                style = if (emphasized) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 

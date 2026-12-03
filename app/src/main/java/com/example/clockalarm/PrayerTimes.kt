@@ -67,6 +67,20 @@ internal data class CountdownEntry(
     val subtitle: String? = null,
 )
 
+internal fun nextNightEvents(
+    now: Instant,
+    today: PrayerSchedule,
+    tomorrow: PrayerSchedule,
+): List<CountdownEntry> = listOf(
+    CountdownEntry("منتصف الليل الشرعي", today.midnight),
+    CountdownEntry("الثلث الأخير من الليل", today.lastThird),
+    CountdownEntry("منتصف الليل الشرعي", tomorrow.midnight),
+    CountdownEntry("الثلث الأخير من الليل", tomorrow.lastThird),
+).filter { it.at.isAfter(now) }
+    .groupBy(CountdownEntry::title)
+    .mapNotNull { (_, entries) -> entries.minByOrNull(CountdownEntry::at) }
+    .sortedBy(CountdownEntry::at)
+
 internal fun remainingCountdownSeconds(now: Instant, at: Instant): Long =
     Duration.between(now, at).seconds.coerceAtLeast(0)
 

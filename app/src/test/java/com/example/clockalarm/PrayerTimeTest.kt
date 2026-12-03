@@ -1,6 +1,7 @@
 package com.example.clockalarm
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,6 +133,32 @@ class PrayerTimeTest {
     }
 
     @Test
+    fun upcomingNightEventsContainOnlyTheNextMidnightAndLastThird() {
+        val today = PrayerTimeCalculator.calculate(
+            LocalDate.of(2026, 1, 15),
+            makkah,
+            CalculationMethod.MUSLIM_WORLD_LEAGUE,
+            1,
+            PrayerAdjustments(),
+        )
+        val tomorrow = PrayerTimeCalculator.calculate(
+            LocalDate.of(2026, 1, 16),
+            makkah,
+            CalculationMethod.MUSLIM_WORLD_LEAGUE,
+            1,
+            PrayerAdjustments(),
+        )
+        val events = nextNightEvents(today.midnight.minusSeconds(1), today, tomorrow)
+
+        assertEquals(
+            listOf("منتصف الليل الشرعي", "الثلث الأخير من الليل"),
+            events.map(CountdownEntry::title),
+        )
+        assertEquals(today.midnight, events[0].at)
+        assertEquals(today.lastThird, events[1].at)
+    }
+
+    @Test
     fun nextPrayerFindsNextDayFajrAfterIsha() {
         val now = Instant.parse("2026-01-15T20:30:00Z")
         val next = PrayerTimeCalculator.nextPrayer(
@@ -163,6 +190,22 @@ class PrayerTimeTest {
 
         assertEquals(90L, remainingCountdownSeconds(now, now.plusSeconds(90)))
         assertEquals(0L, remainingCountdownSeconds(now, now.minusSeconds(1)))
+    }
+
+    @Test
+    fun reminderNotificationsUseSeparateIdsForEachOccurrence() {
+        val firstOccurrence = PrayerReminderScheduler.notificationId(
+            PrayerReminderCategory.FAJR,
+            Instant.parse("2026-01-01T03:00:00Z").toEpochMilli(),
+        )
+        val nextOccurrence = PrayerReminderScheduler.notificationId(
+            PrayerReminderCategory.FAJR,
+            Instant.parse("2026-01-02T03:00:00Z").toEpochMilli(),
+        )
+
+        assertNotEquals(firstOccurrence, nextOccurrence)
+        assertTrue(firstOccurrence >= 0)
+        assertTrue(nextOccurrence >= 0)
     }
 
     @Test

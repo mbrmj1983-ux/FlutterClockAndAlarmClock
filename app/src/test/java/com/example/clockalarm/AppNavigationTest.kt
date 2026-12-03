@@ -19,7 +19,8 @@ class AppNavigationTest {
                 AppSection.CLOCK,
                 AppSection.PRAYER_TIMES,
                 AppSection.WORLD_CLOCK,
-                AppSection.ALARMS_SETTINGS,
+                AppSection.ALARMS,
+                AppSection.SETTINGS,
             ),
             AppSection.values().toList(),
         )
@@ -27,7 +28,8 @@ class AppNavigationTest {
 
     @Test
     fun navigationRestoresKnownRouteAndFallsBackForUnknownRoute() {
-        assertEquals(AppSection.ALARMS_SETTINGS, AppSection.fromRoute("alarms_settings"))
+        assertEquals(AppSection.ALARMS, AppSection.fromRoute("alarms_settings"))
+        assertEquals(AppSection.SETTINGS, AppSection.fromRoute("settings"))
         assertEquals(AppSection.CLOCK, AppSection.fromRoute(null))
         assertEquals(AppSection.CLOCK, AppSection.fromRoute("unknown"))
     }
