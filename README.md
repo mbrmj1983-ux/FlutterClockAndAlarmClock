@@ -1,4 +1,4 @@
-# ساعة ومنبّه Android
+# منبهي - ساعة ومنبّه Android
 
 تطبيق Android أصلي مبني باستخدام Kotlin وJetpack Compose وMaterial 3.
 
