@@ -377,6 +377,7 @@ private fun ClockScreen() {
                             AlarmStore.save(context, alarms)
                         },
                     )
+                    AppSection.TOOLS -> TimerStopwatchScreen()
                     AppSection.SETTINGS -> SettingsScreen(
                         bypassDndEnabled = bypassDndEnabled,
                         notificationPolicyAccess = notificationPolicyAccess,
@@ -417,6 +418,7 @@ private fun ClockScreen() {
                     repeatDays,
                     recurrence,
                     soundEnabled,
+                    calendarEnabled,
                 ->
                 val existing = alarms.firstOrNull { it.id == editingAlarmId }
                 val updated = existing?.copy(
@@ -433,6 +435,7 @@ private fun ClockScreen() {
                     visualEnabled = true,
                     soundEnabled = soundEnabled,
                     recurrence = recurrence,
+                    calendarEnabled = calendarEnabled,
                 ) ?: Alarm(
                     id = System.currentTimeMillis(),
                     hour = hour,
@@ -448,6 +451,7 @@ private fun ClockScreen() {
                     visualEnabled = true,
                     soundEnabled = soundEnabled,
                     recurrence = recurrence,
+                    calendarEnabled = calendarEnabled,
                 )
 
                 if (
@@ -923,6 +927,7 @@ private fun AlarmEditorDialog(
         Set<DayOfWeek>,
         AlarmRecurrence,
         Boolean,
+        Boolean,
     ) -> Boolean,
 ) {
     val context = LocalContext.current
@@ -953,6 +958,9 @@ private fun AlarmEditorDialog(
     var linkTarget by remember { mutableStateOf(existing?.linkTarget) }
     var showAppPicker by remember { mutableStateOf(false) }
     var soundEnabled by remember { mutableStateOf(existing?.soundEnabled ?: false) }
+    var calendarEnabled by remember {
+        mutableStateOf(existing?.calendarEnabled ?: (existing?.date != null))
+    }
     var showInvalidDate by remember { mutableStateOf(false) }
     var showInvalidLink by remember { mutableStateOf(false) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -1124,6 +1132,11 @@ private fun AlarmEditorDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+                AlarmOptionSwitch(
+                    label = "تقويم المنبّه المضمن",
+                    checked = calendarEnabled,
+                    onCheckedChange = { calendarEnabled = it },
+                )
                 Text(
                     "وتيرة التكرار",
                     modifier = Modifier.fillMaxWidth(),
@@ -1222,6 +1235,20 @@ private fun AlarmEditorDialog(
                         }
                     }
                 }
+                if (calendarEnabled &&
+                    recurrence in setOf(
+                        AlarmRecurrence.ONCE,
+                        AlarmRecurrence.MONTHLY,
+                        AlarmRecurrence.YEARLY,
+                    )
+                ) {
+                    DatePicker(
+                        state = datePickerState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
+                    )
+                }
                 AlarmOptionSwitch(
                     label = "تشغيل الصوت",
                     checked = soundEnabled,
@@ -1309,6 +1336,7 @@ private fun AlarmEditorDialog(
                             days,
                             recurrence,
                             soundEnabled,
+                            calendarEnabled,
                         )
                     ) {
                         onDismiss()

@@ -36,6 +36,7 @@ data class Alarm(
     val linkButtonColor: Long? = null,
     val linkTargetType: AlarmLinkTargetType? = null,
     val linkTarget: String? = null,
+    val calendarEnabled: Boolean = false,
 )
 
 internal val Alarm.effectiveRecurrence: AlarmRecurrence

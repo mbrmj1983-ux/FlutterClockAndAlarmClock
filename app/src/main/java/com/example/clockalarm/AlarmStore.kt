@@ -27,7 +27,7 @@ object AlarmStore {
 
 internal fun decodeAlarm(encoded: String): Alarm? {
     val parts = encoded.split('|')
-    if (parts.size !in setOf(3, 6, 8, 9, 10, 12, 13, 15)) return null
+    if (parts.size !in setOf(3, 6, 8, 9, 10, 12, 13, 15, 16)) return null
     val id = parts[0].toLongOrNull() ?: return null
     val hour = parts[1].toIntOrNull() ?: return null
     val minute = parts[2].toIntOrNull() ?: return null
@@ -51,17 +51,17 @@ internal fun decodeAlarm(encoded: String): Alarm? {
             return null
         }
     }
-    val visualEnabled = if (parts.size in setOf(8, 9, 10, 12, 13, 15)) {
+    val visualEnabled = if (parts.size in setOf(8, 9, 10, 12, 13, 15, 16)) {
         parts[6].toBooleanStrictOrNull() ?: return null
     } else {
         true
     }
-    val soundEnabled = if (parts.size in setOf(8, 9, 10, 12, 13, 15)) {
+    val soundEnabled = if (parts.size in setOf(8, 9, 10, 12, 13, 15, 16)) {
         parts[7].toBooleanStrictOrNull() ?: return null
     } else {
         true
     }
-    val recurrence = if (parts.size in setOf(9, 10, 12, 13, 15) && parts[8].isNotEmpty()) {
+    val recurrence = if (parts.size in setOf(9, 10, 12, 13, 15, 16) && parts[8].isNotEmpty()) {
         try {
             AlarmRecurrence.valueOf(parts[8])
         } catch (_: IllegalArgumentException) {
@@ -84,6 +84,17 @@ internal fun decodeAlarm(encoded: String): Alarm? {
         }
     }
     val linkTarget = decodeOptionalText(parts.getOrNull(14))?.value
+    val calendarEnabled = if (parts.size == 16) {
+        parts.getOrNull(15)?.toBooleanStrictOrNull() ?: return null
+    } else if (parts.size == 15) {
+        date != null || recurrence in setOf(
+            AlarmRecurrence.ONCE,
+            AlarmRecurrence.MONTHLY,
+            AlarmRecurrence.YEARLY,
+        )
+    } else {
+        false
+    }
     val label = decodedLabel.value
     val rawLinkUrl = decodedLinkUrl.value
     val linkUrl = when (linkTargetType) {
@@ -118,6 +129,7 @@ internal fun decodeAlarm(encoded: String): Alarm? {
         linkButtonColor,
         linkTargetType,
         linkTarget,
+        calendarEnabled,
     )
 }
 
@@ -146,6 +158,7 @@ internal fun encodeAlarm(alarm: Alarm): String {
         alarm.linkButtonColor?.toString().orEmpty(),
         alarm.linkTargetType?.name.orEmpty(),
         encodeOptionalText(alarm.linkTarget),
+        alarm.calendarEnabled.toString(),
     ).joinToString("|")
 }
 

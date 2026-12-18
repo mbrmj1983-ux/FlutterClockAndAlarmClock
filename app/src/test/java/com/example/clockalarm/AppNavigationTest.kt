@@ -20,6 +20,7 @@ class AppNavigationTest {
                 AppSection.PRAYER_TIMES,
                 AppSection.WORLD_CLOCK,
                 AppSection.ALARMS,
+                AppSection.TOOLS,
                 AppSection.SETTINGS,
             ),
             AppSection.values().toList(),

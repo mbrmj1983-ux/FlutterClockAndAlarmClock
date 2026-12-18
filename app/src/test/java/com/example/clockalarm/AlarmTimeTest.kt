@@ -256,6 +256,20 @@ class AlarmTimeTest {
     }
 
     @Test
+    fun alarmStoreRoundTripsEmbeddedCalendarSetting() {
+        val alarm = Alarm(
+            id = 42,
+            hour = 6,
+            minute = 30,
+            recurrence = AlarmRecurrence.ONCE,
+            date = LocalDate.of(2026, 12, 20),
+            calendarEnabled = true,
+        )
+
+        assertEquals(alarm, decodeAlarm(encodeAlarm(alarm)))
+    }
+
+    @Test
     fun alarmStoreRoundTripsOtherSupportedIntentTarget() {
         val alarm = Alarm(
             id = 42,

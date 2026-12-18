@@ -9,6 +9,7 @@ internal enum class AppSection(
     PRAYER_TIMES("prayers", "المواقيت", "☾"),
     WORLD_CLOCK("world_clock", "العالمية", "◎"),
     ALARMS("alarms", "المنبّهات", "◉"),
+    TOOLS("tools", "المؤقت", "⏱"),
     SETTINGS("settings", "الإعدادات", "⚙");
 
     companion object {
